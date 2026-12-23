@@ -556,9 +556,28 @@ def create_web_app(engine: MeldingsmotorEngine) -> web.Application:
     return app
 
 
+def _read_supervisor_token() -> str:
+    for env_key in ("SUPERVISOR_TOKEN", "HASSIO_TOKEN"):
+        val = (os.environ.get(env_key) or "").strip()
+        if val:
+            return val
+    for s6_path in (
+        Path("/run/s6/container_environment/SUPERVISOR_TOKEN"),
+        Path("/run/s6/container_environment/HASSIO_TOKEN"),
+    ):
+        try:
+            if s6_path.exists():
+                val = s6_path.read_text(encoding="utf-8").strip()
+                if val:
+                    return val
+        except Exception:
+            pass
+    return ""
+
+
 def main() -> None:
     data_dir = Path(os.environ.get("DATA_DIR", "/data"))
-    sup_token = os.environ.get("SUPERVISOR_TOKEN", "")
+    sup_token = _read_supervisor_token()
     if sup_token:
         ha_url = os.environ.get("HA_URL", "http://supervisor/core")
         ha_token = sup_token
