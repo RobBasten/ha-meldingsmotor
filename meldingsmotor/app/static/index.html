@@ -675,29 +675,28 @@ async function saveSettings() {
 async function startMs365() {
   await saveSettings();
   try {
-    const info = await api("./api/ms365/device-start", { method: "POST" });
+    const info = await api("./api/ms365/pkce-start", { method: "POST" });
     const box = document.getElementById("msDeviceBox");
     box.classList.remove("hidden");
     box.innerHTML = `
-      <div>Open <a href="${esc(info.verification_uri)}" target="_blank" rel="noopener">${esc(info.verification_uri)}</a> en vul deze code in:</div>
-      <div class="device-code">${esc(info.user_code)}</div>
-      <div class="muted">Wachten op aanmelding... dit venster werkt automatisch bij.</div>
+      <div>1. Open <a href="${esc(info.auth_url)}" target="_blank" rel="noopener">Microsoft 365 aanmelden</a> en log in.</div>
+      <div class="muted" style="margin:6px 0;">2. Na inloggen opent een lege <code>http://localhost/?code=...</code> pagina. Kopieer die volledige adresbalk-URL en plak hem hier:</div>
+      <div class="row">
+        <input id="msPkceInput" type="text" placeholder="http://localhost/?code=..." style="flex:1;" />
+        <button class="primary" onclick="finishMs365Pkce()">Koppeling afronden</button>
+      </div>
     `;
-    if (pollTimer) clearInterval(pollTimer);
-    pollTimer = setInterval(async () => {
-      try {
-        const res = await api("./api/ms365/device-poll", { method: "POST" });
-        if (res.status === "connected") {
-          clearInterval(pollTimer); pollTimer = null;
-          box.classList.add("hidden");
-          toast("Microsoft 365 gekoppeld!");
-          await refresh(true);
-        } else if (res.status === "expired" || res.status === "error") {
-          clearInterval(pollTimer); pollTimer = null;
-          box.innerHTML = `<div style="color:#fecaca;">Koppelen mislukt of verlopen: ${esc(res.error || res.status)}</div>`;
-        }
-      } catch {}
-    }, 4000);
+  } catch (e) { toast(e.message, true); }
+}
+
+async function finishMs365Pkce() {
+  const val = (document.getElementById("msPkceInput").value || "").trim();
+  if (!val) return toast("Plak eerst de http://localhost/?code=... URL", true);
+  try {
+    await api("./api/ms365/pkce-exchange", { method: "POST", body: JSON.stringify({ code_or_url: val }) });
+    document.getElementById("msDeviceBox").classList.add("hidden");
+    toast("Microsoft 365 gekoppeld!");
+    await refresh(true);
   } catch (e) { toast(e.message, true); }
 }
 

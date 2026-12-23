@@ -508,6 +508,22 @@ def create_web_app(engine: MeldingsmotorEngine) -> web.Application:
             asyncio.create_task(engine.sync_all_sources())
         return web.json_response(res)
 
+    async def handle_ms365_pkce_start(_req: web.Request) -> web.Response:
+        try:
+            info = engine.ms365.start_pkce_flow()
+            return web.json_response({"ok": True, **info})
+        except Exception as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=400)
+
+    async def handle_ms365_pkce_exchange(req: web.Request) -> web.Response:
+        try:
+            body = await req.json()
+            res = await engine.ms365.exchange_pkce_code(str(body.get("code_or_url") or ""))
+            asyncio.create_task(engine.sync_all_sources())
+            return web.json_response({"ok": True, **res})
+        except Exception as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=400)
+
     async def handle_ms365_disconnect(_req: web.Request) -> web.Response:
         engine.ms365.disconnect()
         return web.json_response({"ok": True})
@@ -526,6 +542,8 @@ def create_web_app(engine: MeldingsmotorEngine) -> web.Application:
     app.router.add_post("/api/sync", handle_sync)
     app.router.add_post("/api/ms365/device-start", handle_ms365_start)
     app.router.add_post("/api/ms365/device-poll", handle_ms365_poll)
+    app.router.add_post("/api/ms365/pkce-start", handle_ms365_pkce_start)
+    app.router.add_post("/api/ms365/pkce-exchange", handle_ms365_pkce_exchange)
     app.router.add_post("/api/ms365/disconnect", handle_ms365_disconnect)
 
     return app

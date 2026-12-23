@@ -1,9 +1,13 @@
 """Microsoft Graph (Outlook-agenda + Microsoft To Do) via OAuth2 Device Code Flow."""
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import logging
+import secrets
 import time
+import urllib.parse
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Optional
@@ -18,6 +22,7 @@ log = logging.getLogger("meldingsmotor.ms365")
 
 SCOPES = "offline_access Calendars.Read Tasks.ReadWrite User.Read"
 GRAPH_BASE = "https://graph.microsoft.com/v1.0"
+PKCE_REDIRECT_URI = "http://localhost"
 
 
 class MS365Client:
@@ -28,6 +33,7 @@ class MS365Client:
         self.tz_name = tz_name
         self._token_data: dict[str, Any] = self._load_token()
         self._pending_device: Optional[dict[str, Any]] = None
+        self._pending_pkce: Optional[dict[str, str]] = None
 
     def configure(self, client_id: str, tenant_id: str) -> None:
         self.client_id = (client_id or "").strip()
@@ -61,11 +67,87 @@ class MS365Client:
     def disconnect(self) -> None:
         self._token_data = {}
         self._pending_device = None
+        self._pending_pkce = None
         if self.token_path.exists():
             try:
                 self.token_path.unlink()
             except Exception:
                 pass
+
+    def start_pkce_flow(self) -> dict[str, str]:
+        """Start OAuth2 Authorization Code + PKCE flow (werkt met Microsoft 365 Security Defaults)."""
+        if not self.client_id:
+            raise ValueError("Vul eerst de Microsoft 365 Client ID in bij Instellingen.")
+        verifier = secrets.token_urlsafe(48)
+        digest = hashlib.sha256(verifier.encode("ascii")).digest()
+        challenge = base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+        state = secrets.token_urlsafe(16)
+        self._pending_pkce = {"verifier": verifier, "state": state}
+        params = urllib.parse.urlencode(
+            {
+                "client_id": self.client_id,
+                "response_type": "code",
+                "redirect_uri": PKCE_REDIRECT_URI,
+                "response_mode": "query",
+                "scope": SCOPES,
+                "state": state,
+                "code_challenge": challenge,
+                "code_challenge_method": "S256",
+                "prompt": "select_account",
+            }
+        )
+        return {
+            "auth_url": f"{self._auth_base()}/authorize?{params}",
+            "redirect_uri": PKCE_REDIRECT_URI,
+            "state": state,
+        }
+
+    async def exchange_pkce_code(self, code_or_url: str) -> dict[str, Any]:
+        """Wisselt een geplakte redirect-URL (http://localhost/?code=...) of losse code in voor tokens."""
+        if not self.client_id or not self._pending_pkce:
+            raise ValueError("Start eerst de aanmelding via 'Koppel Microsoft 365 (aanbevolen)'.")
+        raw = (code_or_url or "").strip()
+        code = raw
+        if "code=" in raw:
+            parsed = urllib.parse.urlparse(raw)
+            qs = urllib.parse.parse_qs(parsed.query)
+            code = (qs.get("code") or [""])[0]
+        if not code:
+            raise ValueError("Geen geldige code gevonden in de geplakte URL.")
+
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as sess:
+            async with sess.post(
+                f"{self._auth_base()}/token",
+                data={
+                    "grant_type": "authorization_code",
+                    "client_id": self.client_id,
+                    "code": code,
+                    "redirect_uri": PKCE_REDIRECT_URI,
+                    "code_verifier": self._pending_pkce["verifier"],
+                    "scope": SCOPES,
+                },
+            ) as resp:
+                body = await resp.json()
+                if resp.status != 200 or not body.get("access_token"):
+                    raise RuntimeError(body.get("error_description") or str(body))
+                token_data = {
+                    "access_token": body["access_token"],
+                    "refresh_token": body.get("refresh_token", ""),
+                    "expires_at": time.time() + int(body.get("expires_in", 3600)) - 60,
+                }
+                try:
+                    async with sess.get(
+                        f"{GRAPH_BASE}/me?$select=displayName,mail,userPrincipalName",
+                        headers={"Authorization": f"Bearer {token_data['access_token']}"},
+                    ) as me_r:
+                        if me_r.status == 200:
+                            me = await me_r.json()
+                            token_data["account"] = me.get("mail") or me.get("userPrincipalName") or me.get("displayName", "")
+                except Exception:
+                    pass
+                self._save_token(token_data)
+                self._pending_pkce = None
+                return {"status": "connected", "account": token_data.get("account", "")}
 
     async def start_device_flow(self) -> dict[str, Any]:
         if not self.client_id:
