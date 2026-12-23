@@ -137,9 +137,18 @@ class TestPayloadsAndICS(unittest.TestCase):
         card_a, tts_a = ha.build_notification_payloads(
             {"id": "abc", "title": "Taak X", "category": "todo", "mode": "alarm", "interval_min": 15, "max_repeats": 12, "snooze_min": 15, "repeat_count": 0}
         )
-        self.assertIsNone(tts_a)
+        self.assertIsNotNone(tts_a)
+        self.assertEqual(tts_a["message"], "TTS")
+        self.assertEqual(tts_a["data"]["media_stream"], "alarm_stream")
+        self.assertNotIn("Taak X", tts_a["data"]["tts_text"])
         self.assertEqual(card_a["data"]["channel"], "alarm_stream")
         self.assertEqual(card_a["data"]["actions"][0]["action"], "MM_ACK_abc")
+
+        ha_silent_cue = HomeAssistantClient("http://supervisor/core", "tok", "notify.mobile_app_test", alarm_tts_text="")
+        _, tts_none = ha_silent_cue.build_notification_payloads(
+            {"id": "abc", "title": "Taak X", "category": "todo", "mode": "alarm", "interval_min": 15, "max_repeats": 12, "snooze_min": 15, "repeat_count": 0}
+        )
+        self.assertIsNone(tts_none)
 
         card_s, tts_s = ha.build_notification_payloads(
             {"id": "xyz", "title": "Overleg Equans", "category": "outlook", "mode": "stem", "interval_min": 3, "max_repeats": 10, "snooze_min": 5, "repeat_count": 1, "event_at": "2026-12-23T14:00:00+01:00"}

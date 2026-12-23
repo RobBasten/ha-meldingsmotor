@@ -1,5 +1,5 @@
 name: Meldingsmotor
-version: "1.0.3"
+version: "1.0.4"
 slug: meldingsmotor
 description: >-
   Centrale meldingsmotor voor doorlopende telefoonmeldingen (Alarm of Stem/TTS)
@@ -20,6 +20,7 @@ panel_title: Meldingen
 homeassistant_api: true
 options:
   notify_service: "notify.mobile_app_telefoon"
+  alarm_tts_text: "Let op, alarm! Er is een nieuwe melding."
   timezone: "Europe/Amsterdam"
   quiet_hours_enabled: true
   quiet_start: "22:30"
@@ -36,6 +37,7 @@ options:
   notion_complete_on_ack: false
 schema:
   notify_service: str
+  alarm_tts_text: str?
   timezone: str
   quiet_hours_enabled: bool
   quiet_start: str

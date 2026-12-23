@@ -53,7 +53,12 @@ class MeldingsmotorEngine:
         self.base_options = initial_options if initial_options is not None else load_addon_options(self.data_dir)
 
         cfg = self.effective_settings()
-        self.ha = HomeAssistantClient(ha_url, ha_token, cfg["notify_service"])
+        self.ha = HomeAssistantClient(
+            ha_url,
+            ha_token,
+            cfg["notify_service"],
+            alarm_tts_text=cfg["alarm_tts_text"],
+        )
         self.ms365 = MS365Client(
             self.data_dir / "ms365_token.json",
             client_id=cfg["ms365_client_id"],
@@ -79,6 +84,7 @@ class MeldingsmotorEngine:
         """Combineert HA Add-on options.json met via de UI gewijzigde instellingen."""
         defaults = {
             "notify_service": "notify.mobile_app_telefoon",
+            "alarm_tts_text": "Let op, alarm! Er is een nieuwe melding.",
             "timezone": "Europe/Amsterdam",
             "quiet_hours_enabled": True,
             "quiet_start": "22:30",
@@ -115,6 +121,7 @@ class MeldingsmotorEngine:
             self.db.set_setting(k, v)
         cfg = self.effective_settings()
         self.ha.notify_service = cfg["notify_service"]
+        self.ha.alarm_tts_text = cfg["alarm_tts_text"]
         self.ms365.configure(cfg["ms365_client_id"], cfg["ms365_tenant_id"])
         self.notion.configure(
             cfg["notion_token"],

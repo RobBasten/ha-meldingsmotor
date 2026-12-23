@@ -269,6 +269,10 @@
           Stilte-uren einde
           <input id="sQuietEnd" type="time" />
         </label>
+        <label class="fld" style="grid-column: span 2;">
+          Alarm-signaal via stemkanaal (breekt op Samsung door Stil heen; leeg = alleen meldingskanaal)
+          <input id="sAlarmTts" type="text" placeholder="Let op, alarm! Er is een nieuwe melding." />
+        </label>
       </div>
       <div class="row" style="justify-content:space-between;">
         <label class="row" style="font-size:0.88rem; cursor:pointer;">
@@ -536,6 +540,7 @@ function renderCategories() {
 function renderSettings() {
   const s = STATE.settings || {};
   document.getElementById("sNotify").value = s.notify_service || "";
+  document.getElementById("sAlarmTts").value = s.alarm_tts_text ?? "";
   document.getElementById("sSyncSec").value = s.sync_interval_sec || 120;
   document.getElementById("sQuietStart").value = s.quiet_start || "22:30";
   document.getElementById("sQuietEnd").value = s.quiet_end || "07:00";
@@ -658,6 +663,7 @@ async function saveSettings() {
       method: "PUT",
       body: JSON.stringify({
         notify_service: document.getElementById("sNotify").value.trim(),
+        alarm_tts_text: document.getElementById("sAlarmTts").value.trim(),
         sync_interval_sec: Number(document.getElementById("sSyncSec").value || 120),
         quiet_start: document.getElementById("sQuietStart").value,
         quiet_end: document.getElementById("sQuietEnd").value,

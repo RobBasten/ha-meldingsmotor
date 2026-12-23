@@ -25,10 +25,17 @@ CATEGORY_ICONS = {
 class HomeAssistantClient:
     """Praat met Home Assistant via Supervisor-proxy (in Add-on) of directe URL+token (lokaal testen)."""
 
-    def __init__(self, base_url: str, token: str, notify_service: str = "notify.mobile_app_telefoon"):
+    def __init__(
+        self,
+        base_url: str,
+        token: str,
+        notify_service: str = "notify.mobile_app_telefoon",
+        alarm_tts_text: str = "Let op, alarm! Er is een nieuwe melding.",
+    ):
         self.base_url = base_url.rstrip("/")
         self.token = token.strip()
         self.notify_service = notify_service.strip()
+        self.alarm_tts_text = alarm_tts_text
         self._session: Optional[aiohttp.ClientSession] = None
 
     @property
@@ -92,27 +99,39 @@ class HomeAssistantClient:
         ]
 
         if mode == "alarm":
-            # Alarm-modus: harde alarmstream + krachtig trillen, GEEN spraak/TTS.
+            # Alarm-modus: alarmkaart + (optioneel) kort neutraal signaal via media_stream=alarm_stream
+            # zonder de inhoud van de melding voor te lezen (breekt op Samsung door Stil/Trillen heen).
             card_payload = {
                 "title": title,
                 "message": message,
                 "data": {
                     "tag": f"mm_{rid}",
-                    "group": "meldingsmotor",
                     "ttl": 0,
                     "priority": "high",
                     "channel": "alarm_stream",
-                    "importance": "high",
                     "vibrationPattern": "500, 200, 500, 200, 500, 200, 1000",
                     "sticky": True,
                     "persistent": True,
-                    "alert_once": False,
                     "actions": actions,
                 },
             }
-            return card_payload, None
+            cue = (self.alarm_tts_text or "").strip()
+            alarm_tts_payload = (
+                {
+                    "message": "TTS",
+                    "data": {
+                        "ttl": 0,
+                        "priority": "high",
+                        "media_stream": "alarm_stream",
+                        "tts_text": cue,
+                    },
+                }
+                if cue
+                else None
+            )
+            return card_payload, alarm_tts_payload
 
-        # Stem-modus: visuele kaart op eigen kanaal (meldingsmotor_stem) + TTS over alarm_stream.
+        # Stem-modus: visuele kaart op eigen kanaal (meldingsmotor_stem) + volledige TTS over alarm_stream.
         event_hhmm = None
         if reminder.get("event_at") and len(str(reminder["event_at"])) >= 16:
             event_hhmm = str(reminder["event_at"])[11:16]
@@ -128,15 +147,12 @@ class HomeAssistantClient:
             "message": message,
             "data": {
                 "tag": f"mm_{rid}",
-                "group": "meldingsmotor",
                 "ttl": 0,
                 "priority": "high",
                 "channel": "meldingsmotor_stem",
-                "importance": "high",
                 "vibrationPattern": "250, 150, 250",
                 "sticky": True,
                 "persistent": True,
-                "alert_once": False,
                 "actions": actions,
             },
         }
