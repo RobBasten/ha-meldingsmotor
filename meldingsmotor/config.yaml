@@ -1,5 +1,5 @@
 name: Meldingsmotor
-version: "1.0.1"
+version: "1.0.2"
 slug: meldingsmotor
 description: >-
   Centrale meldingsmotor voor doorlopende telefoonmeldingen (Alarm of Stem/TTS)
@@ -31,6 +31,7 @@ options:
   ms365_todo_complete_on_ack: true
   notion_token: ""
   notion_taken_db_id: ""
+  notion_kleine_acties_db_id: ""
   notion_prive_db_id: ""
   notion_complete_on_ack: false
 schema:
@@ -46,5 +47,6 @@ schema:
   ms365_todo_complete_on_ack: bool
   notion_token: password?
   notion_taken_db_id: str?
+  notion_kleine_acties_db_id: str?
   notion_prive_db_id: str?
   notion_complete_on_ack: bool

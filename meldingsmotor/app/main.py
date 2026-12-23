@@ -64,6 +64,7 @@ class MeldingsmotorEngine:
             token=cfg["notion_token"],
             taken_db_id=cfg["notion_taken_db_id"],
             prive_db_id=cfg["notion_prive_db_id"],
+            kleine_acties_db_id=cfg["notion_kleine_acties_db_id"],
             tz_name=cfg["timezone"],
         )
         self.sync_status: dict[str, dict[str, Any]] = {
@@ -89,6 +90,7 @@ class MeldingsmotorEngine:
             "ms365_todo_complete_on_ack": True,
             "notion_token": "",
             "notion_taken_db_id": "",
+            "notion_kleine_acties_db_id": "",
             "notion_prive_db_id": "",
             "notion_complete_on_ack": False,
         }
@@ -114,7 +116,12 @@ class MeldingsmotorEngine:
         cfg = self.effective_settings()
         self.ha.notify_service = cfg["notify_service"]
         self.ms365.configure(cfg["ms365_client_id"], cfg["ms365_tenant_id"])
-        self.notion.configure(cfg["notion_token"], cfg["notion_taken_db_id"], cfg["notion_prive_db_id"])
+        self.notion.configure(
+            cfg["notion_token"],
+            cfg["notion_taken_db_id"],
+            cfg["notion_prive_db_id"],
+            cfg["notion_kleine_acties_db_id"],
+        )
         return cfg
 
     def public_settings(self) -> dict[str, Any]:

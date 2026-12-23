@@ -312,18 +312,22 @@
     </div>
 
     <div class="card">
-      <h2>Notion Taken &amp; Privé Taken</h2>
+      <h2>Notion Taken, Kleine acties &amp; Privé Taken</h2>
       <div class="grid" style="margin-bottom:10px;">
         <label class="fld" style="grid-column: span 2;">
-          Notion Internal Integration Token (vergeet Connections op Taken &amp; Privé Taken niet)
+          Notion Internal Integration Token (vergeet Connections op de databases niet)
           <input id="sNotionTok" type="password" placeholder="ntn_..." />
         </label>
         <label class="fld">
-          Database ID Taken
+          Database/Data Source ID Taken
           <input id="sNotionTaken" type="text" />
         </label>
         <label class="fld">
-          Database ID Privé Taken
+          Database/Data Source ID Kleine acties
+          <input id="sNotionKleine" type="text" />
+        </label>
+        <label class="fld">
+          Database/Data Source ID Privé Taken
           <input id="sNotionPrive" type="text" />
         </label>
       </div>
@@ -542,6 +546,7 @@ function renderSettings() {
   document.getElementById("sIcsUrl").value = s.outlook_ics_url || "";
   document.getElementById("sNotionTok").value = s.notion_token || "";
   document.getElementById("sNotionTaken").value = s.notion_taken_db_id || "";
+  document.getElementById("sNotionKleine").value = s.notion_kleine_acties_db_id || "";
   document.getElementById("sNotionPrive").value = s.notion_prive_db_id || "";
   document.getElementById("sNotionComplete").checked = !!s.notion_complete_on_ack;
 
@@ -663,6 +668,7 @@ async function saveSettings() {
         outlook_ics_url: document.getElementById("sIcsUrl").value.trim(),
         notion_token: document.getElementById("sNotionTok").value.trim(),
         notion_taken_db_id: document.getElementById("sNotionTaken").value.trim(),
+        notion_kleine_acties_db_id: document.getElementById("sNotionKleine").value.trim(),
         notion_prive_db_id: document.getElementById("sNotionPrive").value.trim(),
         notion_complete_on_ack: document.getElementById("sNotionComplete").checked,
       }),
