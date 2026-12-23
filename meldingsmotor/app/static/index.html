@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>Meldingsmotor</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --card2: #263349;
+    --border: #334155;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #0ea5e9;
+    --accent2: #00b4cd;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+  }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 14px; }
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; margin-bottom: 14px;
+  }
+  h1 { font-size: 1.25rem; margin: 0; display: flex; align-items: center; gap: 8px; }
+  .top-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  button {
+    border: 1px solid var(--border); background: var(--card2); color: var(--text);
+    padding: 7px 12px; border-radius: 8px; cursor: pointer; font-size: 0.88rem;
+    font-weight: 500; transition: background 0.15s, border-color 0.15s;
+  }
+  button:hover { border-color: var(--accent); background: #2d3e59; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #06131f; font-weight: 600; }
+  button.primary:hover { background: var(--accent2); }
+  button.ok { background: #166534; border-color: #22c55e; color: #dcfce7; }
+  button.warn { background: #78350f; border-color: #f59e0b; color: #fef3c7; }
+  button.danger { background: #7f1d1d; border-color: #ef4444; color: #fee2e2; }
+  button.small { padding: 4px 9px; font-size: 0.8rem; }
+  button.chip { padding: 4px 9px; font-size: 0.8rem; border-radius: 999px; }
+  button.chip.active { background: var(--accent); border-color: var(--accent); color: #06131f; font-weight: 600; }
+
+  .tabs {
+    display: flex; gap: 6px; border-bottom: 1px solid var(--border);
+    margin-bottom: 14px; overflow-x: auto;
+  }
+  .tab {
+    background: transparent; border: none; border-bottom: 2px solid transparent;
+    border-radius: 0; padding: 9px 14px; color: var(--muted); white-space: nowrap;
+  }
+  .tab.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 14px; margin-bottom: 12px;
+  }
+  .card h2 { margin: 0 0 10px 0; font-size: 1rem; color: #e2e8f0; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  label.fld { display: flex; flex-direction: column; gap: 4px; font-size: 0.82rem; color: var(--muted); }
+  input[type="text"], input[type="number"], input[type="datetime-local"], input[type="time"], input[type="password"], select {
+    background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    padding: 8px 10px; border-radius: 8px; font-size: 0.9rem; width: 100%;
+  }
+  input:focus, select:focus { outline: none; border-color: var(--accent); }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 0.75rem; padding: 2px 8px; border-radius: 999px;
+    background: var(--card2); border: 1px solid var(--border); color: #cbd5e1;
+  }
+  .badge.alerting { background: #7f1d1d; border-color: #ef4444; color: #fecaca; animation: pulse 1.6s infinite; }
+  .badge.snoozed { background: #78350f; border-color: #f59e0b; color: #fde68a; }
+  .badge.pending { background: #0c4a6e; border-color: #0ea5e9; color: #bae6fd; }
+  .badge.accepted { background: #14532d; border-color: #22c55e; color: #bbf7d0; }
+  .badge.expired { background: #334155; color: #94a3b8; }
+  .badge.stem { background: #1e3a5f; border-color: #38bdf8; color: #e0f2fe; }
+  .badge.alarm { background: #4a2511; border-color: #fb923c; color: #ffedd5; }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.55; }
+  }
+
+  .item {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: 10px; padding: 11px 12px; border-radius: 10px;
+    background: var(--card2); border: 1px solid var(--border); margin-bottom: 8px;
+  }
+  .item.alerting { border-color: var(--danger); box-shadow: 0 0 0 1px rgba(239,68,68,0.3); }
+  .item-main { flex: 1 1 260px; min-width: 0; }
+  .item-title { font-weight: 600; font-size: 0.96rem; margin-bottom: 3px; word-break: break-word; }
+  .item-meta { font-size: 0.8rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .item-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+  .status-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; font-size: 0.8rem; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .dot.ok { background: var(--ok); }
+  .dot.err { background: var(--danger); }
+  .dot.idle { background: var(--muted); }
+
+  .toast {
+    position: fixed; bottom: 16px; right: 16px; background: #0f766e; color: #fff;
+    padding: 10px 14px; border-radius: 10px; font-size: 0.88rem; display: none;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4); z-index: 99;
+  }
+  .toast.err { background: #b91c1c; }
+  .hidden { display: none !important; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.82rem; }
+  .muted { color: var(--muted); font-size: 0.82rem; }
+  .codebox {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px; overflow-x: auto; font-size: 0.8rem; white-space: pre;
+  }
+  .device-box {
+    background: #0c4a6e; border: 1px solid #38bdf8; border-radius: 10px;
+    padding: 12px; margin-top: 10px;
+  }
+  .device-code { font-size: 1.5rem; font-weight: 700; letter-spacing: 3px; color: #fff; margin: 6px 0; }
+  a { color: #38bdf8; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🔔 Meldingsmotor</h1>
+    <div class="top-actions">
+      <button onclick="doSync()">🔄 Sync nu</button>
+      <button onclick="sendTest('alarm')">🔔 Test Alarm</button>
+      <button onclick="sendTest('stem')">🔊 Test Stem</button>
+    </div>
+  </header>
+
+  <div class="status-strip" id="syncStrip"></div>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="meldingen" onclick="switchTab('meldingen')">Meldingen</button>
+    <button class="tab" data-tab="categorieen" onclick="switchTab('categorieen')">Categorieën &amp; Intervallen</button>
+    <button class="tab" data-tab="instellingen" onclick="switchTab('instellingen')">Koppelingen &amp; Instellingen</button>
+  </div>
+
+  <!-- TAB 1: MELDINGEN -->
+  <section id="tab-meldingen">
+    <div class="card">
+      <h2>Nieuwe reminder</h2>
+      <div class="grid" style="margin-bottom:8px;">
+        <label class="fld" style="grid-column: span 2;">
+          Titel (optionele tags: [stem] [alarm] [5m] [dringend])
+          <input id="fTitle" type="text" placeholder="Bijv. Eieren rapen of Klant terugbellen" />
+        </label>
+        <label class="fld">
+          Datum &amp; tijd
+          <input id="fDue" type="datetime-local" />
+        </label>
+      </div>
+      <div class="row" style="margin-bottom:10px;">
+        <span class="muted">Snel tijd:</span>
+        <button class="chip" onclick="setQuickTime(0)">Nu</button>
+        <button class="chip" onclick="setQuickTime(15)">+15 min</button>
+        <button class="chip" onclick="setQuickTime(30)">+30 min</button>
+        <button class="chip" onclick="setQuickTime(60)">+1 uur</button>
+        <button class="chip" onclick="setQuickTime(120)">+2 uur</button>
+        <button class="chip" onclick="setTomorrow8()">Morgen 08:00</button>
+      </div>
+      <div class="grid" style="margin-bottom:10px;">
+        <label class="fld">
+          Meldingsvorm
+          <select id="fMode">
+            <option value="stem">🔊 Stem (voorlezen via TTS)</option>
+            <option value="alarm">🔔 Alarm (alleen geluid + trillen)</option>
+          </select>
+        </label>
+        <label class="fld">
+          Herhaalinterval (minuten)
+          <input id="fInterval" type="number" min="1" max="240" value="10" />
+        </label>
+        <label class="fld">
+          Herhaling
+          <select id="fRecurrence">
+            <option value="eenmalig">Eenmalig</option>
+            <option value="dagelijks">Dagelijks</option>
+            <option value="werkdagen">Werkdagen (ma-vr)</option>
+            <option value="wekelijks">Wekelijks</option>
+          </select>
+        </label>
+        <label class="fld">
+          Max herhalingen
+          <input id="fMaxRep" type="number" min="1" max="200" value="12" />
+        </label>
+      </div>
+      <div class="row" style="justify-content:space-between;">
+        <div class="row">
+          <span class="muted">Snel interval:</span>
+          <button class="chip" onclick="setIntervalChip(2)">2 min</button>
+          <button class="chip" onclick="setIntervalChip(5)">5 min</button>
+          <button class="chip" onclick="setIntervalChip(10)">10 min</button>
+          <button class="chip" onclick="setIntervalChip(15)">15 min</button>
+          <button class="chip" onclick="setIntervalChip(30)">30 min</button>
+        </div>
+        <button class="primary" onclick="createReminder()">+ Toevoegen</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Actief &amp; gepland (<span id="activeCount">0</span>)</h2>
+      <div id="activeList"></div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between; margin-bottom:8px;">
+        <h2 style="margin:0;">Afgehandeld (<span id="doneCount">0</span>)</h2>
+        <button class="small" onclick="toggleDone()">Toon / verberg</button>
+      </div>
+      <div id="doneList" class="hidden"></div>
+    </div>
+  </section>
+
+  <!-- TAB 2: CATEGORIEËN -->
+  <section id="tab-categorieen" class="hidden">
+    <div class="card">
+      <h2>Standaardinstellingen per bron / categorie</h2>
+      <p class="muted" style="margin-top:0;">
+        Bepaal per bron of meldingen via <b>Alarm</b> of <b>Stem</b> komen, welk herhaalinterval geldt en hoeveel minuten vooraf een afspraak start.
+      </p>
+      <div id="catList"></div>
+    </div>
+    <div class="card">
+      <h2>Snelle tags in Outlook-, To Do- of Notion-titels</h2>
+      <p class="muted" style="margin:0;">
+        Zet optioneel een tag in de titel of beschrijving om de categorie-standaard voor één item te overschrijven (tags worden niet voorgelezen):<br/>
+        <span class="mono">[stem]</span> voorlezen ·
+        <span class="mono">[alarm]</span> alleen alarm ·
+        <span class="mono">[5m]</span> interval 5 min ·
+        <span class="mono">[voor:15m]</span> 15 min vooraf ·
+        <span class="mono">[dringend]</span> negeer stilte-uren ·
+        <span class="mono">[stil]</span> geen melding
+      </p>
+    </div>
+  </section>
+
+  <!-- TAB 3: KOPPELINGEN & INSTELLINGEN -->
+  <section id="tab-instellingen" class="hidden">
+    <div class="card">
+      <h2>Algemeen &amp; Stilte-uren</h2>
+      <div class="grid" style="margin-bottom:10px;">
+        <label class="fld">
+          Doeltelefoon (HA notify service)
+          <input id="sNotify" type="text" placeholder="notify.mobile_app_telefoon" />
+        </label>
+        <label class="fld">
+          Sync-interval bronnen (seconden)
+          <input id="sSyncSec" type="number" min="30" max="3600" />
+        </label>
+        <label class="fld">
+          Stilte-uren start
+          <input id="sQuietStart" type="time" />
+        </label>
+        <label class="fld">
+          Stilte-uren einde
+          <input id="sQuietEnd" type="time" />
+        </label>
+      </div>
+      <div class="row" style="justify-content:space-between;">
+        <label class="row" style="font-size:0.88rem; cursor:pointer;">
+          <input id="sQuietEnabled" type="checkbox" /> Stilte-uren actief (niet-dringende meldingen pauzeren tot einde stilte-uren)
+        </label>
+        <button class="primary" onclick="saveSettings()">Opslaan</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Microsoft 365 (Outlook-agenda &amp; Microsoft To Do)</h2>
+      <div class="grid" style="margin-bottom:10px;">
+        <label class="fld">
+          Entra App Client ID
+          <input id="sMsClient" type="text" placeholder="00000000-0000-0000-0000-000000000000" />
+        </label>
+        <label class="fld">
+          Tenant ID (of 'common')
+          <input id="sMsTenant" type="text" placeholder="common" />
+        </label>
+      </div>
+      <div class="row" style="margin-bottom:10px; justify-content:space-between;">
+        <label class="row" style="font-size:0.88rem; cursor:pointer;">
+          <input id="sTodoComplete" type="checkbox" /> Taak automatisch afronden in Microsoft To Do bij Accepteren
+        </label>
+        <div class="row">
+          <button onclick="saveSettings()">Opslaan</button>
+          <button class="primary" id="btnMsConnect" onclick="startMs365()">🔗 Koppel Microsoft 365</button>
+          <button class="danger hidden" id="btnMsDisconnect" onclick="disconnectMs365()">Ontkoppel</button>
+        </div>
+      </div>
+      <div id="msStatusText" class="muted"></div>
+      <div id="msDeviceBox" class="device-box hidden"></div>
+
+      <hr style="border:none; border-top:1px solid var(--border); margin:14px 0;" />
+      <label class="fld" style="margin-bottom:8px;">
+        Snelle fallback: Outlook ICS-kalender URL (alleen-lezen, zonder Entra-app)
+        <input id="sIcsUrl" type="text" placeholder="https://outlook.office365.com/owa/calendar/.../calendar.ics" />
+      </label>
+      <button onclick="saveSettings()">ICS-URL opslaan</button>
+    </div>
+
+    <div class="card">
+      <h2>Notion Taken &amp; Privé Taken</h2>
+      <div class="grid" style="margin-bottom:10px;">
+        <label class="fld" style="grid-column: span 2;">
+          Notion Internal Integration Token (vergeet Connections op Taken &amp; Privé Taken niet)
+          <input id="sNotionTok" type="password" placeholder="ntn_..." />
+        </label>
+        <label class="fld">
+          Database ID Taken
+          <input id="sNotionTaken" type="text" />
+        </label>
+        <label class="fld">
+          Database ID Privé Taken
+          <input id="sNotionPrive" type="text" />
+        </label>
+      </div>
+      <div class="row" style="justify-content:space-between;">
+        <label class="row" style="font-size:0.88rem; cursor:pointer;">
+          <input id="sNotionComplete" type="checkbox" /> Taak op Gereed zetten in Notion bij Accepteren
+        </label>
+        <button class="primary" onclick="saveSettings()">Opslaan</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Wasmachine, Droger &amp; overige HA-automatiseringen koppelen</h2>
+      <p class="muted" style="margin-top:0;">
+        Elke Home Assistant-automatisering kan direct een doorlopende melding starten door dit event te vuren:
+      </p>
+      <div class="codebox mono">event: meldingsmotor_nieuw
+event_data:
+  title: "Wasmachine is klaar!"
+  message: "Witte was is klaar."
+  tts_text: "De wasmachine is klaar!"
+  category: apparaat
+  mode: stem
+  interval_min: 30</div>
+    </div>
+
+    <div class="card">
+      <h2>Recente gebeurtenissen</h2>
+      <div id="logList" class="mono muted"></div>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let STATE = null;
+let pollTimer = null;
+
+function toast(msg, isErr = false) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.className = "toast" + (isErr ? " err" : "");
+  el.style.display = "block";
+  setTimeout(() => { el.style.display = "none"; }, 3200);
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    headers: { "Content-Type": "application/json" },
+    ...opts,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+  return data;
+}
+
+function switchTab(name) {
+  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+  ["meldingen", "categorieen", "instellingen"].forEach(t => {
+    document.getElementById("tab-" + t).classList.toggle("hidden", t !== name);
+  });
+}
+
+function toLocalInput(dt) {
+  const pad = n => String(n).padStart(2, "0");
+  return `${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+}
+
+function setQuickTime(addMin) {
+  const d = new Date(Date.now() + addMin * 60000);
+  document.getElementById("fDue").value = toLocalInput(d);
+}
+
+function setTomorrow8() {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  d.setHours(8, 0, 0, 0);
+  document.getElementById("fDue").value = toLocalInput(d);
+}
+
+function setIntervalChip(min) {
+  document.getElementById("fInterval").value = min;
+}
+
+function fmtTime(iso) {
+  if (!iso) return "–";
+  const d = new Date(iso);
+  if (isNaN(d)) return iso;
+  const now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  const hhmm = d.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
+  if (sameDay) return "vandaag " + hhmm;
+  return d.toLocaleDateString("nl-NL", { weekday: "short", day: "numeric", month: "short" }) + " " + hhmm;
+}
+
+const CAT_ICONS = { outlook: "📅", todo: "☑️", notion: "📝", handmatig: "🔔", apparaat: "🧺" };
+const STATUS_NL = { alerting: "Meldt actief", snoozed: "Gesnoozed", pending: "Gepland", accepted: "Geaccepteerd", expired: "Verlopen" };
+
+function esc(s) {
+  return String(s || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function renderSyncStrip() {
+  const st = STATE.sync_status || {};
+  const names = { outlook: "Outlook", todo: "To Do", notion: "Notion" };
+  const html = Object.keys(names).map(k => {
+    const s = st[k] || {};
+    const cls = s.ok === true ? "ok" : s.ok === false ? "err" : "idle";
+    const info = s.ok === true ? `${s.count} items` : (s.error || "niet ingesteld");
+    return `<span class="badge"><span class="dot ${cls}"></span> ${names[k]}: ${esc(info)}</span>`;
+  }).join("");
+  document.getElementById("syncStrip").innerHTML = html;
+}
+
+function renderReminders() {
+  const all = STATE.reminders || [];
+  const active = all.filter(r => ["alerting", "snoozed", "pending"].includes(r.status));
+  const done = all.filter(r => !["alerting", "snoozed", "pending"].includes(r.status));
+  document.getElementById("activeCount").textContent = active.length;
+  document.getElementById("doneCount").textContent = done.length;
+
+  const renderItem = r => {
+    const isActive = ["alerting", "snoozed", "pending"].includes(r.status);
+    const modeBadge = r.mode === "stem"
+      ? `<span class="badge stem">🔊 Stem</span>`
+      : `<span class="badge alarm">🔔 Alarm</span>`;
+    const icon = CAT_ICONS[r.category] || "🔔";
+    return `
+      <div class="item ${r.status === 'alerting' ? 'alerting' : ''}">
+        <div class="item-main">
+          <div class="item-title">${icon} ${esc(r.title)}</div>
+          <div class="item-meta">
+            <span class="badge ${r.status}">${STATUS_NL[r.status] || r.status}</span>
+            ${modeBadge}
+            <span>⏱ elke ${r.interval_min} min (${r.repeat_count}/${r.max_repeats})</span>
+            <span>🕒 ${isActive ? 'volgende: ' + fmtTime(r.next_fire_at) : fmtTime(r.accepted_at || r.due_at)}</span>
+            ${r.recurrence && r.recurrence !== 'eenmalig' ? `<span>🔁 ${esc(r.recurrence)}</span>` : ''}
+            ${r.message ? `<span>· ${esc(r.message)}</span>` : ''}
+          </div>
+        </div>
+        <div class="item-actions">
+          ${isActive ? `
+            <button class="ok small" onclick="acceptItem('${r.id}')">✅ Accepteren</button>
+            <button class="warn small" onclick="snoozeItem('${r.id}', ${r.snooze_min})">💤 +${r.snooze_min}m</button>
+            <button class="small" onclick="toggleMode('${r.id}', '${r.mode === 'stem' ? 'alarm' : 'stem'}')" title="Wissel Alarm/Stem">${r.mode === 'stem' ? '→ 🔔' : '→ 🔊'}</button>
+            <button class="small" onclick="fireItem('${r.id}')" title="Nu melden">▶</button>
+          ` : ''}
+          <button class="small danger" onclick="deleteItem('${r.id}')" title="Verwijderen">✕</button>
+        </div>
+      </div>`;
+  };
+
+  document.getElementById("activeList").innerHTML = active.length
+    ? active.map(renderItem).join("")
+    : `<div class="muted">Geen actieve of geplande meldingen.</div>`;
+  document.getElementById("doneList").innerHTML = done.length
+    ? done.slice(0, 40).map(renderItem).join("")
+    : `<div class="muted">Nog geen afgehandelde meldingen.</div>`;
+}
+
+function renderCategories() {
+  const cats = STATE.categories || {};
+  const order = ["outlook", "todo", "notion", "handmatig", "apparaat"];
+  const html = order.filter(k => cats[k]).map(k => {
+    const c = cats[k];
+    return `
+      <div class="item" style="display:block;">
+        <div class="row" style="justify-content:space-between; margin-bottom:8px;">
+          <strong>${CAT_ICONS[k] || '🔔'} ${esc(c.label)}</strong>
+          <label class="row" style="font-size:0.84rem;">
+            <input type="checkbox" id="cat_en_${k}" ${c.enabled ? 'checked' : ''} /> Actief
+          </label>
+        </div>
+        <div class="grid" style="margin-bottom:8px;">
+          <label class="fld">Vorm
+            <select id="cat_mode_${k}">
+              <option value="stem" ${c.mode === 'stem' ? 'selected' : ''}>🔊 Stem (TTS)</option>
+              <option value="alarm" ${c.mode === 'alarm' ? 'selected' : ''}>🔔 Alarm</option>
+            </select>
+          </label>
+          <label class="fld">Interval (min)
+            <input type="number" min="1" max="240" id="cat_int_${k}" value="${c.interval_min}" />
+          </label>
+          <label class="fld">Vooraf melden (min)
+            <input type="number" min="0" max="1440" id="cat_lead_${k}" value="${c.lead_min}" />
+          </label>
+          <label class="fld">Max herhalingen
+            <input type="number" min="1" max="200" id="cat_max_${k}" value="${c.max_repeats}" />
+          </label>
+          <label class="fld">Snooze (min)
+            <input type="number" min="1" max="240" id="cat_snz_${k}" value="${c.snooze_min}" />
+          </label>
+        </div>
+        <div class="row" style="justify-content:space-between;">
+          <label class="row" style="font-size:0.82rem; color:var(--muted);">
+            <input type="checkbox" id="cat_iq_${k}" ${c.ignore_quiet ? 'checked' : ''} /> Negeer stilte-uren
+          </label>
+          <button class="primary small" onclick="saveCategory('${k}')">Opslaan</button>
+        </div>
+      </div>`;
+  }).join("");
+  document.getElementById("catList").innerHTML = html;
+}
+
+function renderSettings() {
+  const s = STATE.settings || {};
+  document.getElementById("sNotify").value = s.notify_service || "";
+  document.getElementById("sSyncSec").value = s.sync_interval_sec || 120;
+  document.getElementById("sQuietStart").value = s.quiet_start || "22:30";
+  document.getElementById("sQuietEnd").value = s.quiet_end || "07:00";
+  document.getElementById("sQuietEnabled").checked = !!s.quiet_hours_enabled;
+  document.getElementById("sMsClient").value = s.ms365_client_id || "";
+  document.getElementById("sMsTenant").value = s.ms365_tenant_id || "common";
+  document.getElementById("sTodoComplete").checked = !!s.ms365_todo_complete_on_ack;
+  document.getElementById("sIcsUrl").value = s.outlook_ics_url || "";
+  document.getElementById("sNotionTok").value = s.notion_token || "";
+  document.getElementById("sNotionTaken").value = s.notion_taken_db_id || "";
+  document.getElementById("sNotionPrive").value = s.notion_prive_db_id || "";
+  document.getElementById("sNotionComplete").checked = !!s.notion_complete_on_ack;
+
+  const ms = STATE.ms365 || {};
+  const stEl = document.getElementById("msStatusText");
+  document.getElementById("btnMsDisconnect").classList.toggle("hidden", !ms.connected);
+  if (ms.connected) {
+    stEl.innerHTML = `<span class="badge accepted">✅ Verbonden met Microsoft 365 (${esc(ms.account || 'account actief')})</span>`;
+  } else if (ms.configured) {
+    stEl.textContent = "Client ID ingevuld — klik op 'Koppel Microsoft 365' om eenmalig in te loggen.";
+  } else {
+    stEl.textContent = "Nog niet gekoppeld. Vul Entra Client ID in voor Outlook + To Do, of gebruik de ICS-URL hieronder.";
+  }
+
+  const logs = STATE.logs || [];
+  document.getElementById("logList").innerHTML = logs.slice(0, 25).map(l =>
+    `<div>${esc((l.ts || '').slice(0,19).replace('T',' '))} · <b>${esc(l.action)}</b> · ${esc(l.detail)}</div>`
+  ).join("") || "Nog geen logregels.";
+}
+
+async function refresh(updateInputs = false) {
+  try {
+    const first = !STATE;
+    STATE = await api("./api/state");
+    renderSyncStrip();
+    renderReminders();
+    if (first || updateInputs) {
+      renderCategories();
+      renderSettings();
+    }
+  } catch (e) {
+    toast("Laden mislukt: " + e.message, true);
+  }
+}
+
+async function createReminder() {
+  const title = document.getElementById("fTitle").value.trim();
+  if (!title) return toast("Vul eerst een titel in", true);
+  try {
+    await api("./api/reminders", {
+      method: "POST",
+      body: JSON.stringify({
+        title,
+        due_at: document.getElementById("fDue").value || null,
+        mode: document.getElementById("fMode").value,
+        interval_min: Number(document.getElementById("fInterval").value || 10),
+        max_repeats: Number(document.getElementById("fMaxRep").value || 12),
+        recurrence: document.getElementById("fRecurrence").value,
+      }),
+    });
+    document.getElementById("fTitle").value = "";
+    toast("Reminder toegevoegd");
+    await refresh();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function acceptItem(id) {
+  try { await api(`./api/reminders/${id}/accept`, { method: "POST" }); toast("Geaccepteerd"); await refresh(); }
+  catch (e) { toast(e.message, true); }
+}
+async function snoozeItem(id, mins) {
+  try { await api(`./api/reminders/${id}/snooze`, { method: "POST", body: JSON.stringify({ minutes: mins }) }); toast(`Gesnoozed (+${mins} min)`); await refresh(); }
+  catch (e) { toast(e.message, true); }
+}
+async function fireItem(id) {
+  try { await api(`./api/reminders/${id}/fire`, { method: "POST" }); toast("Melding verstuurd naar telefoon"); await refresh(); }
+  catch (e) { toast(e.message, true); }
+}
+async function toggleMode(id, newMode) {
+  try { await api(`./api/reminders/${id}`, { method: "PATCH", body: JSON.stringify({ mode: newMode }) }); toast("Vorm aangepast naar " + newMode); await refresh(); }
+  catch (e) { toast(e.message, true); }
+}
+async function deleteItem(id) {
+  try { await api(`./api/reminders/${id}`, { method: "DELETE" }); toast("Verwijderd"); await refresh(); }
+  catch (e) { toast(e.message, true); }
+}
+async function sendTest(mode) {
+  try { await api("./api/test", { method: "POST", body: JSON.stringify({ mode }) }); toast(`Testmelding (${mode}) verstuurd!`); await refresh(); }
+  catch (e) { toast(e.message, true); }
+}
+async function doSync() {
+  try { toast("Synchroniseren..."); await api("./api/sync", { method: "POST" }); await refresh(); toast("Synchronisatie klaar"); }
+  catch (e) { toast(e.message, true); }
+}
+function toggleDone() { document.getElementById("doneList").classList.toggle("hidden"); }
+
+async function saveCategory(k) {
+  try {
+    await api(`./api/categories/${k}`, {
+      method: "PUT",
+      body: JSON.stringify({
+        enabled: document.getElementById(`cat_en_${k}`).checked,
+        mode: document.getElementById(`cat_mode_${k}`).value,
+        interval_min: Number(document.getElementById(`cat_int_${k}`).value),
+        lead_min: Number(document.getElementById(`cat_lead_${k}`).value),
+        max_repeats: Number(document.getElementById(`cat_max_${k}`).value),
+        snooze_min: Number(document.getElementById(`cat_snz_${k}`).value),
+        ignore_quiet: document.getElementById(`cat_iq_${k}`).checked,
+      }),
+    });
+    toast("Categorie opgeslagen");
+    await refresh(true);
+  } catch (e) { toast(e.message, true); }
+}
+
+async function saveSettings() {
+  try {
+    await api("./api/settings", {
+      method: "PUT",
+      body: JSON.stringify({
+        notify_service: document.getElementById("sNotify").value.trim(),
+        sync_interval_sec: Number(document.getElementById("sSyncSec").value || 120),
+        quiet_start: document.getElementById("sQuietStart").value,
+        quiet_end: document.getElementById("sQuietEnd").value,
+        quiet_hours_enabled: document.getElementById("sQuietEnabled").checked,
+        ms365_client_id: document.getElementById("sMsClient").value.trim(),
+        ms365_tenant_id: document.getElementById("sMsTenant").value.trim() || "common",
+        ms365_todo_complete_on_ack: document.getElementById("sTodoComplete").checked,
+        outlook_ics_url: document.getElementById("sIcsUrl").value.trim(),
+        notion_token: document.getElementById("sNotionTok").value.trim(),
+        notion_taken_db_id: document.getElementById("sNotionTaken").value.trim(),
+        notion_prive_db_id: document.getElementById("sNotionPrive").value.trim(),
+        notion_complete_on_ack: document.getElementById("sNotionComplete").checked,
+      }),
+    });
+    toast("Instellingen opgeslagen");
+    await refresh(true);
+  } catch (e) { toast(e.message, true); }
+}
+
+async function startMs365() {
+  await saveSettings();
+  try {
+    const info = await api("./api/ms365/device-start", { method: "POST" });
+    const box = document.getElementById("msDeviceBox");
+    box.classList.remove("hidden");
+    box.innerHTML = `
+      <div>Open <a href="${esc(info.verification_uri)}" target="_blank" rel="noopener">${esc(info.verification_uri)}</a> en vul deze code in:</div>
+      <div class="device-code">${esc(info.user_code)}</div>
+      <div class="muted">Wachten op aanmelding... dit venster werkt automatisch bij.</div>
+    `;
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(async () => {
+      try {
+        const res = await api("./api/ms365/device-poll", { method: "POST" });
+        if (res.status === "connected") {
+          clearInterval(pollTimer); pollTimer = null;
+          box.classList.add("hidden");
+          toast("Microsoft 365 gekoppeld!");
+          await refresh(true);
+        } else if (res.status === "expired" || res.status === "error") {
+          clearInterval(pollTimer); pollTimer = null;
+          box.innerHTML = `<div style="color:#fecaca;">Koppelen mislukt of verlopen: ${esc(res.error || res.status)}</div>`;
+        }
+      } catch {}
+    }, 4000);
+  } catch (e) { toast(e.message, true); }
+}
+
+async function disconnectMs365() {
+  await api("./api/ms365/disconnect", { method: "POST" });
+  toast("Microsoft 365 ontkoppeld");
+  await refresh(true);
+}
+
+setQuickTime(15);
+refresh(true);
+setInterval(() => refresh(false), 15000);
+</script>
+</body>
+</html>
