@@ -1,5 +1,5 @@
 name: Meldingsmotor
-version: "1.0.4"
+version: "1.0.5"
 slug: meldingsmotor
 description: >-
   Centrale meldingsmotor voor doorlopende telefoonmeldingen (Alarm of Stem/TTS)

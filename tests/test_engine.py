@@ -20,6 +20,7 @@ from app.ha_client import HomeAssistantClient  # noqa: E402
 from app.main import MeldingsmotorEngine, create_web_app  # noqa: E402
 from app.parser import build_tts_text, parse_inline_tags  # noqa: E402
 from app.sources.ics_source import parse_ics_events  # noqa: E402
+from app.sources.notion_source import _normalize_type_modes, _resolve_mode_for_type  # noqa: E402
 
 
 TZ = ZoneInfo("Europe/Amsterdam")
@@ -159,6 +160,25 @@ class TestPayloadsAndICS(unittest.TestCase):
         self.assertEqual(tts_s["data"]["media_stream"], "alarm_stream")
         self.assertIn("14:00", tts_s["data"]["tts_text"])
         self.assertIn("Overleg Equans", tts_s["data"]["tts_text"])
+
+        card_st, tts_st = ha.build_notification_payloads(
+            {"id": "sil", "title": "Weekeinde W52", "category": "notion", "mode": "stil", "interval_min": 15, "max_repeats": 12, "snooze_min": 15, "repeat_count": 0}
+        )
+        self.assertIsNone(tts_st)
+        self.assertEqual(card_st["data"]["channel"], "meldingsmotor_stil")
+        self.assertEqual(card_st["data"]["importance"], "low")
+        self.assertNotIn("vibrationPattern", card_st["data"])
+
+    def test_notion_type_modes(self):
+        modes = _normalize_type_modes(None)
+        self.assertEqual(_resolve_mode_for_type("Dagstart", modes, "alarm"), "stem")
+        self.assertEqual(_resolve_mode_for_type("Kleine acties", modes, "stem"), "alarm")
+        self.assertEqual(_resolve_mode_for_type("Weekeinde", modes, "alarm"), "stil")
+        self.assertEqual(_resolve_mode_for_type("Weekstart", modes, "alarm"), "stil")
+        self.assertEqual(_resolve_mode_for_type("Maandeind", modes, "alarm"), "stil")
+        self.assertEqual(_resolve_mode_for_type("", modes, "alarm"), "stil")
+        custom = _normalize_type_modes({"Weekeinde": "geen"})
+        self.assertEqual(_resolve_mode_for_type("Weekeinde", custom, "alarm"), "geen")
 
     def test_ics_parser(self):
         ics = (

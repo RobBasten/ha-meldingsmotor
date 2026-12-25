@@ -98,6 +98,24 @@ class HomeAssistantClient:
             {"action": f"MM_SNOOZE_{rid}_{snooze_min}", "title": f"💤 +{snooze_min} min"},
         ]
 
+        if mode == "stil":
+            # Stille melding: alleen visuele kaart zonder geluid, trillen of spraak.
+            card_payload = {
+                "title": f"🔇 {title}",
+                "message": message,
+                "data": {
+                    "tag": f"mm_{rid}",
+                    "ttl": 0,
+                    "priority": "normal",
+                    "channel": "meldingsmotor_stil",
+                    "importance": "low",
+                    "sticky": True,
+                    "persistent": True,
+                    "actions": actions,
+                },
+            }
+            return card_payload, None
+
         if mode == "alarm":
             # Alarm-modus: alarmkaart + (optioneel) kort neutraal signaal via media_stream=alarm_stream
             # zonder de inhoud van de melding voor te lezen (breekt op Samsung door Stil/Trillen heen).

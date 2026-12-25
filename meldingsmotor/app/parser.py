@@ -12,7 +12,7 @@ TAG_RE = re.compile(r"\[([^\[\]]+)\]")
 @dataclass
 class ParsedTags:
     clean_text: str
-    mode: Optional[str] = None          # "alarm" | "stem"
+    mode: Optional[str] = None          # "alarm" | "stem" | "stil"
     interval_min: Optional[int] = None  # bijv. [5m] of [10min]
     lead_min: Optional[int] = None      # bijv. [voor:15m]
     max_repeats: Optional[int] = None   # bijv. [max:20]
@@ -36,6 +36,9 @@ def parse_inline_tags(text: str) -> ParsedTags:
             matched = True
         elif token in ("alarm", "geluid", "bel"):
             result.mode = "alarm"
+            matched = True
+        elif token in ("stille-melding", "zacht"):
+            result.mode = "stil"
             matched = True
         elif token in ("stil", "geen-melding", "negeer", "skip"):
             result.skip = True

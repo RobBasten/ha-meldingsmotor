@@ -11,6 +11,18 @@ from typing import Any, Optional
 from zoneinfo import ZoneInfo
 
 
+VALID_MODES = ("alarm", "stem", "stil")
+
+DEFAULT_NOTION_TYPE_MODES: dict[str, str] = {
+    "Dagstart": "stem",
+    "Kleine acties": "alarm",
+    "Weekstart": "stil",
+    "Weekeinde": "stil",
+    "Maandeind": "stil",
+    "_overig": "stil",
+}
+
+
 DEFAULT_CATEGORIES: dict[str, dict[str, Any]] = {
     "outlook": {
         "label": "Outlook-agenda",
@@ -273,7 +285,7 @@ class Database:
     def update_category(self, category: str, patch: dict[str, Any]) -> dict[str, Any]:
         cur = self.get_category(category)
         mode = patch.get("mode", cur["mode"])
-        if mode not in ("alarm", "stem"):
+        if mode not in VALID_MODES:
             mode = cur["mode"]
         interval_min = max(1, min(240, int(patch.get("interval_min", cur["interval_min"]))))
         lead_min = max(0, min(1440, int(patch.get("lead_min", cur["lead_min"]))))
@@ -365,7 +377,7 @@ class Database:
         due_at = data.get("due_at") or now_s
         next_fire_at = data.get("next_fire_at") or due_at
         mode = data.get("mode") or cat_def["mode"]
-        if mode not in ("alarm", "stem"):
+        if mode not in VALID_MODES:
             mode = "stem"
 
         interval_min = max(1, min(240, int(data.get("interval_min") or cat_def["interval_min"])))
@@ -499,7 +511,7 @@ class Database:
         message = str(patch.get("message", cur["message"])).strip()
         tts_text = str(patch.get("tts_text", cur["tts_text"])).strip()
         mode = patch.get("mode", cur["mode"])
-        if mode not in ("alarm", "stem"):
+        if mode not in VALID_MODES:
             mode = cur["mode"]
         due_at = patch.get("due_at", cur["due_at"])
         next_fire_at = patch.get("next_fire_at", due_at if "due_at" in patch else cur["next_fire_at"])

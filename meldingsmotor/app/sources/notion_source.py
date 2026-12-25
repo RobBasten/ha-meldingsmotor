@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 import aiohttp
 
-from ..db import from_iso, now_tz, to_iso
+from ..db import DEFAULT_NOTION_TYPE_MODES, from_iso, now_tz, to_iso
 from ..parser import build_tts_text, parse_inline_tags
 
 log = logging.getLogger("meldingsmotor.notion")
@@ -72,9 +72,15 @@ class NotionSource:
             txt = await resp.text()
             raise RuntimeError(f"Notion fout ({resp.status}): {txt[:200]}")
 
-    async def fetch_reminders(self, cat_def: dict[str, Any], days_ahead: int = 3) -> list[dict[str, Any]]:
+    async def fetch_reminders(
+        self,
+        cat_def: dict[str, Any],
+        days_ahead: int = 3,
+        type_modes: Optional[dict[str, str]] = None,
+    ) -> list[dict[str, Any]]:
         if not self.token:
             return []
+        resolved_type_modes = _normalize_type_modes(type_modes)
         out: list[dict[str, Any]] = []
         # (label, id, title_prop, has_lopend, has_uitgevoerd, date_only_all)
         dbs: list[tuple[str, str, str, bool, bool, bool]] = []
@@ -151,9 +157,15 @@ class NotionSource:
                         due_dt = now_dt
 
                     clean_title = parse_inline_tags(raw_title).clean_text
-                    mode = tags.mode or cat_def["mode"]
+                    notion_type = ((props.get("Type") or {}).get("select") or {}).get("name") or ""
+                    if not notion_type and label == "Kleine acties":
+                        notion_type = "Kleine acties"
+                    mode = tags.mode or _resolve_mode_for_type(notion_type, resolved_type_modes, cat_def["mode"])
+                    if mode == "geen":
+                        continue
                     hhmm = ev_dt.strftime("%H:%M")
-                    msg = f"Notion {label} ({hhmm})" + (f" · {urgentie}" if urgentie else "")
+                    type_part = f" · {notion_type}" if notion_type and notion_type != label else ""
+                    msg = f"Notion {label}{type_part} ({hhmm})" + (f" · {urgentie}" if urgentie else "")
 
                     out.append(
                         {
@@ -202,3 +214,22 @@ def _extract_rich_text(prop: Optional[dict[str, Any]]) -> str:
     if not prop:
         return ""
     return "".join(p.get("plain_text", "") for p in prop.get("rich_text", [])).strip()
+
+
+def _normalize_type_modes(raw: Optional[dict[str, str]]) -> dict[str, str]:
+    merged = dict(DEFAULT_NOTION_TYPE_MODES)
+    if isinstance(raw, dict):
+        for k, v in raw.items():
+            val = str(v or "").strip().lower()
+            if val in ("stem", "alarm", "stil", "geen"):
+                merged[str(k).strip()] = val
+    return merged
+
+
+def _resolve_mode_for_type(notion_type: str, type_modes: dict[str, str], fallback: str) -> str:
+    if notion_type:
+        low = notion_type.strip().lower()
+        for k, v in type_modes.items():
+            if k != "_overig" and k.strip().lower() == low:
+                return v
+    return type_modes.get("_overig") or fallback

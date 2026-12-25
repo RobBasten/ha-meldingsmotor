@@ -86,6 +86,7 @@
   .badge.expired { background: #334155; color: #94a3b8; }
   .badge.stem { background: #1e3a5f; border-color: #38bdf8; color: #e0f2fe; }
   .badge.alarm { background: #4a2511; border-color: #fb923c; color: #ffedd5; }
+  .badge.stil { background: #1e293b; border-color: #64748b; color: #cbd5e1; }
 
   @keyframes pulse {
     0%, 100% { opacity: 1; }
@@ -177,7 +178,8 @@
           Meldingsvorm
           <select id="fMode">
             <option value="stem">🔊 Stem (voorlezen via TTS)</option>
-            <option value="alarm">🔔 Alarm (alleen geluid + trillen)</option>
+            <option value="alarm">🔔 Alarm (geluidssignaal + trillen)</option>
+            <option value="stil">🔇 Stille melding (alleen kaart)</option>
           </select>
         </label>
         <label class="fld">
@@ -233,6 +235,16 @@
         Bepaal per bron of meldingen via <b>Alarm</b> of <b>Stem</b> komen, welk herhaalinterval geldt en hoeveel minuten vooraf een afspraak start.
       </p>
       <div id="catList"></div>
+    </div>
+    <div class="card">
+      <h2>Notion: meldingsvorm per Type</h2>
+      <p class="muted" style="margin-top:0;">
+        Bepaal per Notion-<code>Type</code> (in <b>Taken</b>, en automatisch <b>Kleine acties</b>) welke meldingsvorm gebruikt wordt. Inline tags zoals <span class="mono">[stem]</span> of <span class="mono">[alarm]</span> in een taaktitel overschrijven dit per item.
+      </p>
+      <div class="grid" id="notionTypeList" style="margin-bottom:10px;"></div>
+      <div class="row" style="justify-content:flex-end;">
+        <button class="primary small" onclick="saveNotionTypeModes()">Opslaan &amp; direct synchroniseren</button>
+      </div>
     </div>
     <div class="card">
       <h2>Snelle tags in Outlook-, To Do- of Notion-titels</h2>
@@ -458,7 +470,11 @@ function renderReminders() {
     const isActive = ["alerting", "snoozed", "pending"].includes(r.status);
     const modeBadge = r.mode === "stem"
       ? `<span class="badge stem">🔊 Stem</span>`
-      : `<span class="badge alarm">🔔 Alarm</span>`;
+      : r.mode === "stil"
+        ? `<span class="badge stil">🔇 Stil</span>`
+        : `<span class="badge alarm">🔔 Alarm</span>`;
+    const nextMode = r.mode === "stem" ? "alarm" : (r.mode === "alarm" ? "stil" : "stem");
+    const nextModeIcon = nextMode === "stem" ? "→ 🔊" : (nextMode === "alarm" ? "→ 🔔" : "→ 🔇");
     const icon = CAT_ICONS[r.category] || "🔔";
     return `
       <div class="item ${r.status === 'alerting' ? 'alerting' : ''}">
@@ -477,7 +493,7 @@ function renderReminders() {
           ${isActive ? `
             <button class="ok small" onclick="acceptItem('${r.id}')">✅ Accepteren</button>
             <button class="warn small" onclick="snoozeItem('${r.id}', ${r.snooze_min})">💤 +${r.snooze_min}m</button>
-            <button class="small" onclick="toggleMode('${r.id}', '${r.mode === 'stem' ? 'alarm' : 'stem'}')" title="Wissel Alarm/Stem">${r.mode === 'stem' ? '→ 🔔' : '→ 🔊'}</button>
+            <button class="small" onclick="toggleMode('${r.id}', '${nextMode}')" title="Wissel Stem / Alarm / Stil">${nextModeIcon}</button>
             <button class="small" onclick="fireItem('${r.id}')" title="Nu melden">▶</button>
           ` : ''}
           <button class="small danger" onclick="deleteItem('${r.id}')" title="Verwijderen">✕</button>
@@ -511,6 +527,7 @@ function renderCategories() {
             <select id="cat_mode_${k}">
               <option value="stem" ${c.mode === 'stem' ? 'selected' : ''}>🔊 Stem (TTS)</option>
               <option value="alarm" ${c.mode === 'alarm' ? 'selected' : ''}>🔔 Alarm</option>
+              <option value="stil" ${c.mode === 'stil' ? 'selected' : ''}>🔇 Stille melding</option>
             </select>
           </label>
           <label class="fld">Interval (min)
@@ -535,6 +552,47 @@ function renderCategories() {
       </div>`;
   }).join("");
   document.getElementById("catList").innerHTML = html;
+  renderNotionTypeModes();
+}
+
+const NOTION_TYPE_ORDER = [
+  ["Dagstart", "Dagstart"],
+  ["Kleine acties", "Kleine acties"],
+  ["Weekstart", "Weekstart"],
+  ["Weekeinde", "Weekeinde"],
+  ["Maandeind", "Maandeind"],
+  ["_overig", "Overige / geen Type"],
+];
+
+function renderNotionTypeModes() {
+  const ntm = (STATE.settings && STATE.settings.notion_type_modes) || {};
+  const html = NOTION_TYPE_ORDER.map(([key, label]) => {
+    const val = ntm[key] || "stil";
+    const safeId = "ntm_" + key.replace(/[^a-zA-Z0-9_]/g, "_");
+    return `
+      <label class="fld">${esc(label)}
+        <select id="${safeId}" data-ntm-key="${esc(key)}">
+          <option value="stem" ${val === 'stem' ? 'selected' : ''}>🔊 Stem (TTS)</option>
+          <option value="alarm" ${val === 'alarm' ? 'selected' : ''}>🔔 Alarm</option>
+          <option value="stil" ${val === 'stil' ? 'selected' : ''}>🔇 Stille melding</option>
+          <option value="geen" ${val === 'geen' ? 'selected' : ''}>⛔ Niet meenemen</option>
+        </select>
+      </label>`;
+  }).join("");
+  document.getElementById("notionTypeList").innerHTML = html;
+}
+
+async function saveNotionTypeModes() {
+  const modes = {};
+  document.querySelectorAll("#notionTypeList select[data-ntm-key]").forEach(sel => {
+    modes[sel.dataset.ntmKey] = sel.value;
+  });
+  try {
+    await api("./api/settings", { method: "PUT", body: JSON.stringify({ notion_type_modes: modes }) });
+    toast("Notion Type-regels opgeslagen & gesynchroniseerd");
+    await new Promise(r => setTimeout(r, 800));
+    await refresh(true);
+  } catch (e) { toast(e.message, true); }
 }
 
 function renderSettings() {

@@ -12,6 +12,8 @@ from typing import Any, Optional
 from aiohttp import web
 
 from .db import (
+    DEFAULT_NOTION_TYPE_MODES,
+    VALID_MODES,
     Database,
     from_iso,
     is_in_quiet_hours,
@@ -99,6 +101,7 @@ class MeldingsmotorEngine:
             "notion_kleine_acties_db_id": "",
             "notion_prive_db_id": "",
             "notion_complete_on_ack": False,
+            "notion_type_modes": dict(DEFAULT_NOTION_TYPE_MODES),
         }
         merged = dict(defaults)
         for k, v in self.base_options.items():
@@ -108,6 +111,19 @@ class MeldingsmotorEngine:
         for k, v in self.db.get_all_settings().items():
             if k in merged:
                 merged[k] = v
+        # Normaliseer notion_type_modes (vul ontbrekende standaard-types aan)
+        ntm = dict(DEFAULT_NOTION_TYPE_MODES)
+        raw_ntm = merged.get("notion_type_modes")
+        if isinstance(raw_ntm, str):
+            try:
+                raw_ntm = json.loads(raw_ntm)
+            except Exception:
+                raw_ntm = {}
+        if isinstance(raw_ntm, dict):
+            for tk, tv in raw_ntm.items():
+                if str(tv).lower() in ("stem", "alarm", "stil", "geen"):
+                    ntm[str(tk)] = str(tv).lower()
+        merged["notion_type_modes"] = ntm
         return merged
 
     def apply_settings(self, patch: dict[str, Any]) -> dict[str, Any]:
@@ -299,7 +315,10 @@ class MeldingsmotorEngine:
         if cats["notion"]["enabled"]:
             try:
                 if cfg.get("notion_token"):
-                    notion_items = await self.notion.fetch_reminders(cats["notion"])
+                    notion_items = await self.notion.fetch_reminders(
+                        cats["notion"],
+                        type_modes=cfg.get("notion_type_modes"),
+                    )
                     active_ids = set()
                     for it in notion_items:
                         active_ids.add(it["external_id"])
@@ -471,15 +490,16 @@ def create_web_app(engine: MeldingsmotorEngine) -> web.Application:
     async def handle_test(req: web.Request) -> web.Response:
         body = await req.json()
         mode = body.get("mode", "alarm")
-        if mode not in ("alarm", "stem"):
+        if mode not in VALID_MODES:
             mode = "alarm"
         cfg = engine.effective_settings()
         now_s = to_iso(now_tz(cfg["timezone"]))
+        title_map = {"stem": "Testmelding Stem", "alarm": "Testmelding Alarm", "stil": "Testmelding Stil"}
         item = engine.db.create_reminder(
             {
                 "source": "handmatig",
                 "category": "handmatig",
-                "title": "Testmelding Stem" if mode == "stem" else "Testmelding Alarm",
+                "title": title_map.get(mode, "Testmelding"),
                 "message": "Tik op Accepteren op je telefoon om de herhaling te stoppen.",
                 "tts_text": "Dit is een testmelding van de centrale meldingsmotor." if mode == "stem" else "",
                 "mode": mode,
@@ -503,6 +523,8 @@ def create_web_app(engine: MeldingsmotorEngine) -> web.Application:
     async def handle_update_settings(req: web.Request) -> web.Response:
         body = await req.json()
         engine.apply_settings(body)
+        if "notion_type_modes" in body:
+            asyncio.create_task(engine.sync_all_sources())
         return web.json_response({"ok": True, "settings": engine.public_settings()})
 
     async def handle_sync(_req: web.Request) -> web.Response:
