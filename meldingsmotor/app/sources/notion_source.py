@@ -153,8 +153,6 @@ class NotionSource:
 
                     lead = tags.lead_min if tags.lead_min is not None else int(cat_def["lead_min"])
                     due_dt = ev_dt - timedelta(minutes=lead)
-                    if due_dt < now_dt - timedelta(minutes=15):
-                        due_dt = now_dt
 
                     clean_title = parse_inline_tags(raw_title).clean_text
                     notion_type = ((props.get("Type") or {}).get("select") or {}).get("name") or ""

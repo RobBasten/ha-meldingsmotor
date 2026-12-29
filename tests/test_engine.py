@@ -103,8 +103,9 @@ class TestDatabaseAndQuietHours(unittest.TestCase):
         self.assertEqual(nxt["title"], "Eieren rapen")
 
     def test_external_upsert_respects_accepted_and_reschedules(self):
-        t1 = to_iso(datetime(2026, 12, 23, 14, 0, tzinfo=TZ))
-        t2 = to_iso(datetime(2026, 12, 23, 16, 0, tzinfo=TZ))
+        future_base = datetime.now(TZ) + timedelta(hours=2)
+        t1 = to_iso(future_base)
+        t2 = to_iso(future_base + timedelta(hours=2))
         base = {
             "source": "outlook",
             "category": "outlook",
@@ -112,6 +113,7 @@ class TestDatabaseAndQuietHours(unittest.TestCase):
             "title": "Overleg",
             "mode": "stem",
             "due_at": t1,
+            "event_at": t1,
             "interval_min": 3,
             "max_repeats": 10,
             "snooze_min": 5,
@@ -126,8 +128,13 @@ class TestDatabaseAndQuietHours(unittest.TestCase):
         self.assertFalse(created2)
         self.assertEqual(same["status"], "accepted")
 
-        # Nieuwe tijd activeert opnieuw
-        moved, _ = self.db.upsert_external_reminder({**base, "due_at": t2})
+        # Gewijzigde due_at bij ongewijzigde event_at (of verleden) mag accepted NOOIT heropenen
+        past_shift = to_iso(datetime.now(TZ) - timedelta(minutes=2))
+        still_acc, _ = self.db.upsert_external_reminder({**base, "due_at": past_shift, "event_at": t1})
+        self.assertEqual(still_acc["status"], "accepted")
+
+        # Nieuwe toekomstige event_at activeert wel opnieuw
+        moved, _ = self.db.upsert_external_reminder({**base, "due_at": t2, "event_at": t2})
         self.assertEqual(moved["status"], "pending")
         self.assertEqual(moved["due_at"], t2)
 

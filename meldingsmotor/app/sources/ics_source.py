@@ -154,8 +154,6 @@ def parse_ics_events(ics_text: str, cat_def: dict[str, Any], tz_name: str = "Eur
 
             for ev_dt in occ_list:
                 due_dt = ev_dt - timedelta(minutes=lead)
-                if due_dt < now_dt - timedelta(minutes=15):
-                    due_dt = now_dt
                 hhmm = ev_dt.strftime("%H:%M")
                 msg = f"Start om {hhmm}" + (f" · {loc}" if loc else "")
                 reminders.append(

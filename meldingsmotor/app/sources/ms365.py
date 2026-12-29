@@ -296,8 +296,6 @@ class MS365Client:
 
             lead = tags.lead_min if tags.lead_min is not None else int(cat_def["lead_min"])
             due_dt = ev_dt - timedelta(minutes=lead)
-            if due_dt < now_dt - timedelta(minutes=15):
-                due_dt = now_dt
 
             title = parse_inline_tags(raw_subject).clean_text
             loc = ((ev.get("location") or {}).get("displayName") or "").strip()

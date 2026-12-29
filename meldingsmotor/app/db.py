@@ -433,11 +433,15 @@ class Database:
             return self.create_reminder(data, tz_name), True
 
         # Als de gebruiker de melding al heeft geaccepteerd of gesnoozed, respecteer dat
-        # tenzij de externe afspraak naar een nieuw tijdstip is verzet.
-        now_s = to_iso(now_tz(tz_name))
+        # tenzij de externe afspraak aantoonbaar naar een nieuw toekomstig tijdstip is verzet.
+        now_dt = now_tz(tz_name)
+        now_s = to_iso(now_dt)
         if existing["status"] in ("accepted", "expired"):
-            if data.get("due_at") and data["due_at"] != existing["due_at"]:
-                # Afspraak is verplaatst → opnieuw activeren!
+            old_anchor = existing.get("event_at") or existing.get("due_at")
+            new_anchor = data.get("event_at") or data.get("due_at")
+            new_due_dt = from_iso(data.get("due_at"), tz_name)
+            if new_anchor and new_anchor != old_anchor and new_due_dt and new_due_dt > now_dt:
+                # Afspraak is aantoonbaar verplaatst naar de toekomst → opnieuw activeren!
                 with self._lock:
                     self._conn.execute(
                         """
