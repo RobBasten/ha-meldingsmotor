@@ -44,6 +44,16 @@ DEFAULT_CATEGORIES: dict[str, dict[str, Any]] = {
         "ignore_quiet": False,
         "enabled": True,
     },
+    "offerte": {
+        "label": "Offerte-concepten",
+        "mode": "stem",
+        "interval_min": 60,
+        "lead_min": 0,
+        "max_repeats": 12,
+        "snooze_min": 60,
+        "ignore_quiet": False,
+        "enabled": True,
+    },
     "notion": {
         "label": "Notion Taken",
         "mode": "alarm",

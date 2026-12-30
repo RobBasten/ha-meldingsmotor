@@ -20,6 +20,7 @@ from app.ha_client import HomeAssistantClient  # noqa: E402
 from app.main import MeldingsmotorEngine, create_web_app  # noqa: E402
 from app.parser import build_tts_text, parse_inline_tags  # noqa: E402
 from app.sources.ics_source import parse_ics_events  # noqa: E402
+from app.sources.ms365 import is_offerte_draft  # noqa: E402
 from app.sources.notion_source import _normalize_type_modes, _resolve_mode_for_type  # noqa: E402
 
 
@@ -186,6 +187,16 @@ class TestPayloadsAndICS(unittest.TestCase):
         self.assertEqual(_resolve_mode_for_type("", modes, "alarm"), "stil")
         custom = _normalize_type_modes({"Weekeinde": "geen"})
         self.assertEqual(_resolve_mode_for_type("Weekeinde", custom, "alarm"), "geen")
+
+    def test_offerte_draft_detection_and_tts(self):
+        self.assertTrue(is_offerte_draft("26012 Woonhuis Jansen - Offerte installatieadvies"))
+        self.assertTrue(is_offerte_draft("26012 Woonhuis Jansen", "", ["Rechtsverhouding_DNR2011_juli2013_NED.pdf"]))
+        self.assertTrue(is_offerte_draft("26012 Woonhuis Jansen", "Hierbij onze offerte inclusief DNR 2011.", []))
+        self.assertFalse(is_offerte_draft("Lunch morgen", "Zullen we om 12 uur lunchen?", ["menu.pdf"]))
+        self.assertEqual(
+            build_tts_text("26012 Woonhuis Jansen", "offerte"),
+            "Offerte-concept staat klaar om te beoordelen: 26012 Woonhuis Jansen.",
+        )
 
     def test_ics_parser(self):
         ics = (

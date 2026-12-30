@@ -102,6 +102,8 @@ def build_tts_text(title: str, category: str, event_time_hhmm: Optional[str] = N
         return f"Afspraak: {clean_title}."
     if category == "todo":
         return f"Herinnering: {clean_title}."
+    if category == "offerte":
+        return f"Offerte-concept staat klaar om te beoordelen: {clean_title}."
     if category == "notion":
         return f"Taak: {clean_title}."
     if category == "apparaat":

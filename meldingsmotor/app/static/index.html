@@ -305,6 +305,10 @@
           Tenant ID (of 'common')
           <input id="sMsTenant" type="text" placeholder="common" />
         </label>
+        <label class="fld">
+          Controle-interval Offerte-concepten (min)
+          <input id="sOfferteMin" type="number" min="2" max="1440" />
+        </label>
       </div>
       <div class="row" style="margin-bottom:10px; justify-content:space-between;">
         <label class="row" style="font-size:0.88rem; cursor:pointer;">
@@ -440,7 +444,7 @@ function fmtTime(iso) {
   return d.toLocaleDateString("nl-NL", { weekday: "short", day: "numeric", month: "short" }) + " " + hhmm;
 }
 
-const CAT_ICONS = { outlook: "📅", todo: "☑️", notion: "📝", handmatig: "🔔", apparaat: "🧺" };
+const CAT_ICONS = { outlook: "📅", todo: "☑️", offerte: "📄", notion: "📝", handmatig: "🔔", apparaat: "🧺" };
 const STATUS_NL = { alerting: "Meldt actief", snoozed: "Gesnoozed", pending: "Gepland", accepted: "Geaccepteerd", expired: "Verlopen" };
 
 function esc(s) {
@@ -449,7 +453,7 @@ function esc(s) {
 
 function renderSyncStrip() {
   const st = STATE.sync_status || {};
-  const names = { outlook: "Outlook", todo: "To Do", notion: "Notion" };
+  const names = { outlook: "Outlook", todo: "To Do", offerte: "Offertes", notion: "Notion" };
   const html = Object.keys(names).map(k => {
     const s = st[k] || {};
     const cls = s.ok === true ? "ok" : s.ok === false ? "err" : "idle";
@@ -511,7 +515,7 @@ function renderReminders() {
 
 function renderCategories() {
   const cats = STATE.categories || {};
-  const order = ["outlook", "todo", "notion", "handmatig", "apparaat"];
+  const order = ["outlook", "todo", "offerte", "notion", "handmatig", "apparaat"];
   const html = order.filter(k => cats[k]).map(k => {
     const c = cats[k];
     return `
@@ -605,6 +609,7 @@ function renderSettings() {
   document.getElementById("sQuietEnabled").checked = !!s.quiet_hours_enabled;
   document.getElementById("sMsClient").value = s.ms365_client_id || "";
   document.getElementById("sMsTenant").value = s.ms365_tenant_id || "common";
+  document.getElementById("sOfferteMin").value = s.offerte_sync_interval_min || 60;
   document.getElementById("sTodoComplete").checked = !!s.ms365_todo_complete_on_ack;
   document.getElementById("sIcsUrl").value = s.outlook_ics_url || "";
   document.getElementById("sNotionTok").value = s.notion_token || "";
@@ -728,6 +733,7 @@ async function saveSettings() {
         quiet_hours_enabled: document.getElementById("sQuietEnabled").checked,
         ms365_client_id: document.getElementById("sMsClient").value.trim(),
         ms365_tenant_id: document.getElementById("sMsTenant").value.trim() || "common",
+        offerte_sync_interval_min: Number(document.getElementById("sOfferteMin").value || 60),
         ms365_todo_complete_on_ack: document.getElementById("sTodoComplete").checked,
         outlook_ics_url: document.getElementById("sIcsUrl").value.trim(),
         notion_token: document.getElementById("sNotionTok").value.trim(),

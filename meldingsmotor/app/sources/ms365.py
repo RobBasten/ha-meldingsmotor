@@ -20,7 +20,7 @@ from ..parser import build_tts_text, parse_inline_tags
 
 log = logging.getLogger("meldingsmotor.ms365")
 
-SCOPES = "offline_access Calendars.Read Tasks.ReadWrite User.Read"
+SCOPES = "offline_access Calendars.Read Tasks.ReadWrite Mail.Read User.Read"
 GRAPH_BASE = "https://graph.microsoft.com/v1.0"
 PKCE_REDIRECT_URI = "http://localhost"
 
@@ -398,6 +398,80 @@ class MS365Client:
                     )
         return items
 
+    async def fetch_offerte_draft_reminders(self, cat_def: dict[str, Any]) -> list[dict[str, Any]]:
+        """Leest Outlook-map Concepten (Drafts) en filtert offerte-concepten om te beoordelen."""
+        token = await self.get_access_token()
+        if not token:
+            return []
+
+        now_dt = now_tz(self.tz_name)
+        headers = {"Authorization": f"Bearer {token}"}
+        url = (
+            f"{GRAPH_BASE}/me/mailFolders/Drafts/messages?$top=50"
+            "&$select=id,subject,bodyPreview,hasAttachments,createdDateTime,lastModifiedDateTime,toRecipients"
+            "&$expand=attachments($select=name)"
+        )
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20)) as sess:
+            async with sess.get(url, headers=headers) as resp:
+                if resp.status in (401, 403):
+                    raise PermissionError("Mail.Read ontbreekt — koppel Microsoft 365 eenmalig opnieuw")
+                if resp.status != 200:
+                    txt = await resp.text()
+                    raise RuntimeError(f"Outlook Concepten fout ({resp.status}): {txt[:200]}")
+                messages = (await resp.json()).get("value", [])
+
+        items: list[dict[str, Any]] = []
+        for m in messages:
+            raw_subject = (m.get("subject") or "").strip()
+            body_preview = (m.get("bodyPreview") or "").strip()
+            att_names = [
+                str(a.get("name") or "").strip()
+                for a in (m.get("attachments") or [])
+                if a.get("name")
+            ]
+            if not is_offerte_draft(raw_subject, body_preview, att_names):
+                continue
+
+            tags = parse_inline_tags(raw_subject + " " + body_preview[:200])
+            if tags.skip:
+                continue
+
+            title = parse_inline_tags(raw_subject).clean_text if raw_subject else "Offerte-concept zonder onderwerp"
+            created_raw = m.get("createdDateTime") or m.get("lastModifiedDateTime")
+            created_dt = from_iso(created_raw, self.tz_name) if created_raw else None
+            if not created_dt:
+                created_dt = now_dt
+            else:
+                created_dt = created_dt.astimezone(ZoneInfo(self.tz_name))
+
+            to_list = m.get("toRecipients") or []
+            recipient = ""
+            if to_list:
+                ea = (to_list[0] or {}).get("emailAddress") or {}
+                recipient = (ea.get("name") or ea.get("address") or "").strip()
+            msg_txt = "Outlook Concepten" + (f" · aan {recipient}" if recipient else "")
+            mode = tags.mode or cat_def["mode"]
+
+            items.append(
+                {
+                    "source": "offerte",
+                    "category": "offerte",
+                    "external_id": f"ms365_draft:{m['id']}",
+                    "external_meta": {"draft_id": m["id"], "attachments": att_names[:5]},
+                    "title": title,
+                    "message": msg_txt,
+                    "tts_text": build_tts_text(title, "offerte"),
+                    "mode": mode,
+                    "due_at": to_iso(created_dt),
+                    "event_at": to_iso(created_dt),
+                    "interval_min": tags.interval_min or int(cat_def["interval_min"]),
+                    "max_repeats": tags.max_repeats or int(cat_def["max_repeats"]),
+                    "snooze_min": tags.snooze_min or int(cat_def["snooze_min"]),
+                    "ignore_quiet": tags.ignore_quiet if tags.ignore_quiet is not None else bool(cat_def["ignore_quiet"]),
+                }
+            )
+        return items
+
     async def complete_todo_task(self, list_id: str, task_id: str) -> bool:
         token = await self.get_access_token()
         if not token or not list_id or not task_id:
@@ -410,6 +484,21 @@ class MS365Client:
                     log.warning("To Do taak afronden mislukt (%s)", resp.status)
                     return False
                 return True
+
+
+def is_offerte_draft(subject: str, body_preview: str = "", attachment_names: Optional[list[str]] = None) -> bool:
+    """Bepaalt of een Outlook-concept een te beoordelen offerte-concept is."""
+    subj_low = (subject or "").lower()
+    if "offerte" in subj_low:
+        return True
+    for name in attachment_names or []:
+        nlow = (name or "").lower()
+        if "offerte" in nlow or "dnr2011" in nlow or "dnr 2011" in nlow or "dnr_2011" in nlow:
+            return True
+    body_low = (body_preview or "").lower()
+    if "offerte" in body_low and "dnr" in body_low:
+        return True
+    return False
 
 
 def _parse_graph_dt(obj: dict[str, Any], tz_name: str) -> Optional[datetime]:

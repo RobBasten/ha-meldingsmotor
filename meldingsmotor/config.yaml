@@ -1,5 +1,5 @@
 name: Meldingsmotor
-version: "1.0.6"
+version: "1.0.7"
 slug: meldingsmotor
 description: >-
   Centrale meldingsmotor voor doorlopende telefoonmeldingen (Alarm of Stem/TTS)
@@ -26,6 +26,7 @@ options:
   quiet_start: "22:30"
   quiet_end: "07:00"
   sync_interval_sec: 120
+  offerte_sync_interval_min: 60
   outlook_ics_url: ""
   ms365_client_id: ""
   ms365_tenant_id: "common"
@@ -43,6 +44,7 @@ schema:
   quiet_start: str
   quiet_end: str
   sync_interval_sec: int(30,3600)
+  offerte_sync_interval_min: int(2,1440)
   outlook_ics_url: str?
   ms365_client_id: str?
   ms365_tenant_id: str?

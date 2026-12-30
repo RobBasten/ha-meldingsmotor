@@ -16,6 +16,7 @@ log = logging.getLogger("meldingsmotor.ha")
 CATEGORY_ICONS = {
     "outlook": "📅",
     "todo": "☑️",
+    "offerte": "📄",
     "notion": "📝",
     "handmatig": "🔔",
     "apparaat": "🧺",

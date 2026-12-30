@@ -5,6 +5,7 @@ import asyncio
 import json
 import logging
 import os
+import time
 from datetime import timedelta
 from pathlib import Path
 from typing import Any, Optional
@@ -77,8 +78,10 @@ class MeldingsmotorEngine:
         self.sync_status: dict[str, dict[str, Any]] = {
             "outlook": {"ok": None, "count": 0, "last_sync": None, "error": ""},
             "todo": {"ok": None, "count": 0, "last_sync": None, "error": ""},
+            "offerte": {"ok": None, "count": 0, "last_sync": None, "error": ""},
             "notion": {"ok": None, "count": 0, "last_sync": None, "error": ""},
         }
+        self._last_offerte_sync: float = 0.0
         self._stop_event = asyncio.Event()
         self._tasks: list[asyncio.Task] = []
 
@@ -92,6 +95,7 @@ class MeldingsmotorEngine:
             "quiet_start": "22:30",
             "quiet_end": "07:00",
             "sync_interval_sec": 120,
+            "offerte_sync_interval_min": 60,
             "outlook_ics_url": "",
             "ms365_client_id": "",
             "ms365_tenant_id": "common",
@@ -267,7 +271,7 @@ class MeldingsmotorEngine:
                 )
         return fired
 
-    async def sync_all_sources(self) -> dict[str, Any]:
+    async def sync_all_sources(self, force_offerte: bool = False) -> dict[str, Any]:
         cfg = self.effective_settings()
         tz = cfg["timezone"]
         ts_now = to_iso(now_tz(tz))
@@ -311,7 +315,33 @@ class MeldingsmotorEngine:
                 log.error("To Do sync fout: %s", exc)
                 self.sync_status["todo"] = {"ok": False, "count": 0, "last_sync": ts_now, "error": str(exc)}
 
-        # 3. Notion Taken + Privé Taken
+        # 3. Outlook Concepten (Offerte-concepten, eigen rustiger controle-interval bijv. 60 min)
+        offerte_cat = cats.get("offerte")
+        if offerte_cat and offerte_cat["enabled"]:
+            offerte_interval_sec = max(120, int(cfg.get("offerte_sync_interval_min") or 60) * 60)
+            now_mono = time.monotonic()
+            if self.ms365.status()["connected"]:
+                if force_offerte or self._last_offerte_sync == 0.0 or (now_mono - self._last_offerte_sync) >= offerte_interval_sec:
+                    try:
+                        draft_items = await self.ms365.fetch_offerte_draft_reminders(offerte_cat)
+                        active_ids = set()
+                        for it in draft_items:
+                            active_ids.add(it["external_id"])
+                            self.db.upsert_external_reminder(it, tz)
+                        self.db.mark_external_completed_gone("offerte", active_ids, tz)
+                        self._last_offerte_sync = now_mono
+                        self.sync_status["offerte"] = {"ok": True, "count": len(draft_items), "last_sync": ts_now, "error": ""}
+                    except PermissionError as exc:
+                        log.warning("Offerte-concepten sync: %s", exc)
+                        self._last_offerte_sync = now_mono
+                        self.sync_status["offerte"] = {"ok": False, "count": 0, "last_sync": ts_now, "error": str(exc)}
+                    except Exception as exc:
+                        log.error("Offerte-concepten sync fout: %s", exc)
+                        self.sync_status["offerte"] = {"ok": False, "count": 0, "last_sync": ts_now, "error": str(exc)}
+            else:
+                self.sync_status["offerte"] = {"ok": None, "count": 0, "last_sync": ts_now, "error": "Niet gekoppeld"}
+
+        # 4. Notion Taken + Kleine acties + Privé Taken
         if cats["notion"]["enabled"]:
             try:
                 if cfg.get("notion_token"):
@@ -528,7 +558,7 @@ def create_web_app(engine: MeldingsmotorEngine) -> web.Application:
         return web.json_response({"ok": True, "settings": engine.public_settings()})
 
     async def handle_sync(_req: web.Request) -> web.Response:
-        status = await engine.sync_all_sources()
+        status = await engine.sync_all_sources(force_offerte=True)
         return web.json_response({"ok": True, "sync_status": status})
 
     async def handle_ms365_start(_req: web.Request) -> web.Response:
@@ -555,7 +585,7 @@ def create_web_app(engine: MeldingsmotorEngine) -> web.Application:
         try:
             body = await req.json()
             res = await engine.ms365.exchange_pkce_code(str(body.get("code_or_url") or ""))
-            asyncio.create_task(engine.sync_all_sources())
+            asyncio.create_task(engine.sync_all_sources(force_offerte=True))
             return web.json_response({"ok": True, **res})
         except Exception as exc:
             return web.json_response({"ok": False, "error": str(exc)}, status=400)
